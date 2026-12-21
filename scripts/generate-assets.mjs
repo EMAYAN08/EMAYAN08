@@ -3,23 +3,32 @@
  * Minimal Apple Liquid Glass SVG Generator
  * - Transparent SVG canvases (zero background fills)
  * - ZERO <linearGradient> or <radialGradient> anywhere
- * - Subtle optical Liquid Glass via pure translucency, neutral hairline rims,
- *   and crisp top-edge specular highlights
- * - Authentic official brand SVG logos via ./brand-icons.mjs
+ * - Editorial typography pairing: Newsreader (serif display & headings)
+ *   + Public Sans (clean neo-grotesque UI) + ui-monospace (dates & codes)
+ *   embedded via GitHub <img>-safe base64 WOFF2 @font-face rules
+ * - Subtle optical Liquid Glass + staggered CSS @keyframes specular sheen
+ * - Authentic official brand & institutional logos
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderBrandIcon } from './brand-icons.mjs';
+import { renderOrgLogoBadge } from './org-logos.mjs';
+import {
+  fontFaceNewsreaderHero,
+  fontFaceNewsreaderHeadings,
+  fontFacePublicSans,
+} from './fonts.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ASSETS_DIR = path.resolve(__dirname, '..', 'assets');
 
+const FONT_SERIF = "'Newsreader', Georgia, 'Times New Roman', serif";
 const FONT_SANS =
-  "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+  "'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const FONT_MONO =
-  "'SF Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, 'Liberation Mono', monospace";
+  "ui-monospace, 'SF Mono', 'Cascadia Code', Menlo, Monaco, Consolas, monospace";
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -34,8 +43,8 @@ function esc(str) {
 }
 
 /**
- * Cross-OS proportional text width estimator (macOS SF Pro, Windows Segoe UI,
- * Linux Liberation/DejaVu/Roboto) with conservative 1.07x safety buffer.
+ * Proportional text width estimator calibrated for Public Sans (slightly wider
+ * neo-grotesque proportions than SF Pro) with safety margin.
  */
 function estimateTextWidth(text, fontSize, { mono = false, weight = 500, letterSpacingEm = 0 } = {}) {
   if (mono) {
@@ -44,19 +53,18 @@ function estimateTextWidth(text, fontSize, { mono = false, weight = 500, letterS
   const weightScale = weight >= 600 ? 1.04 : 1.0;
   let units = 0;
   for (const ch of text) {
-    if ("ilI1|!.,:; '`·".includes(ch)) units += 0.29;
-    else if ('fjrt()-/'.includes(ch)) units += 0.37;
-    else if ('mwMW'.includes(ch)) units += 0.85;
-    else if (ch >= 'A' && ch <= 'Z') units += 0.68;
-    else if (ch >= '0' && ch <= '9') units += 0.57;
-    else units += 0.53;
+    if ("ilI1|!.,:; '`·".includes(ch)) units += 0.30;
+    else if ('fjrt()-/'.includes(ch)) units += 0.38;
+    else if ('mwMW'.includes(ch)) units += 0.87;
+    else if (ch >= 'A' && ch <= 'Z') units += 0.70;
+    else if (ch >= '0' && ch <= '9') units += 0.59;
+    else units += 0.55;
   }
   const tracking = Math.max(0, text.length - 1) * letterSpacingEm;
-  return Math.ceil((units * weightScale + tracking) * fontSize * 1.07);
+  return Math.ceil((units * weightScale + tracking) * fontSize * 1.06);
 }
 
 function writeSvg(filename, svgContent) {
-  // Enforce zero gradients strictly
   if (/<(linear|radial)Gradient\b/i.test(svgContent)) {
     throw new Error(`Gradient element detected in ${filename} — gradients are disallowed!`);
   }
@@ -72,7 +80,6 @@ function writeSvg(filename, svgContent) {
 
 const THEMES = {
   dark: {
-    // Translucent glass surface over GitHub #0d1117
     glassFill: '#ffffff',
     glassFillOp: 0.038,
     glassBorder: '#ffffff',
@@ -81,7 +88,6 @@ const THEMES = {
     glassTopSpecOp: 0.24,
     glassInnerBevelOp: 0,
 
-    // Pill glass surface (slightly brighter step for tactile clarity)
     pillFill: '#ffffff',
     pillFillOp: 0.045,
     pillBorder: '#ffffff',
@@ -89,26 +95,26 @@ const THEMES = {
     pillTopSpec: '#ffffff',
     pillTopSpecOp: 0.22,
 
-    // Neutral shadow
+    sheenWideOp: 0.036,
+    sheenThinOp: 0.072,
+    rimGlintOp: 0.42,
+
     shadowColor: '#000000',
     shadowOp: 0.24,
 
-    // Typography
     textPrimary: '#f0f6fc',
+    textHeading: '#dce4ee',
     textSecondary: '#8b949e',
     textMuted: '#6e7681',
-    textEyebrow: '#7d8590',
     divider: '#ffffff',
     dividerOp: 0.075,
 
-    // Subtle semantic accents
     emerald: '#3fb950',
     emeraldText: '#56d364',
     arrowColor: '#6e7681',
   },
 
   light: {
-    // Subtle frosted crystal tint over GitHub #ffffff
     glassFill: '#f1f5f9',
     glassFillOp: 0.50,
     glassBorder: '#0f172a',
@@ -117,7 +123,6 @@ const THEMES = {
     glassTopSpecOp: 0.96,
     glassInnerBevelOp: 0.72,
 
-    // Pill glass surface
     pillFill: '#f8fafc',
     pillFillOp: 0.78,
     pillBorder: '#0f172a',
@@ -125,19 +130,20 @@ const THEMES = {
     pillTopSpec: '#ffffff',
     pillTopSpecOp: 0.98,
 
-    // Whisper-soft neutral elevation shadow
+    sheenWideOp: 0.34,
+    sheenThinOp: 0.62,
+    rimGlintOp: 0.98,
+
     shadowColor: '#0f172a',
     shadowOp: 0.05,
 
-    // Typography
     textPrimary: '#0f172a',
+    textHeading: '#1e293b',
     textSecondary: '#475569',
     textMuted: '#64748b',
-    textEyebrow: '#64748b',
     divider: '#0f172a',
     dividerOp: 0.075,
 
-    // Subtle semantic accents
     emerald: '#10b981',
     emeraldText: '#059669',
     arrowColor: '#94a3b8',
@@ -145,7 +151,7 @@ const THEMES = {
 };
 
 // ---------------------------------------------------------------------------
-// Shared Gradient-Free Liquid Glass Surface Helper
+// Shared Gradient-Free Liquid Glass Surface & Animation Primitives
 // ---------------------------------------------------------------------------
 
 function glassShadowFilter(id, mode, { dy = 2, blur = 3 } = {}) {
@@ -155,13 +161,94 @@ function glassShadowFilter(id, mode, { dy = 2, blur = 3 } = {}) {
     </filter>`;
 }
 
-/**
- * Draws a subtle, transparent, gradient-free Liquid Glass surface:
- * 1) Translucent glass fill + subtle neutral shadow
- * 2) Optional light-mode inner white optical bevel
- * 3) Crisp neutral hairline outer rim
- * 4) Delicate top-edge specular highlight line (inset by corner radius)
- */
+function buildSheenAnimation({
+  id,
+  mode,
+  x,
+  y,
+  w,
+  h,
+  rx,
+  delaySec = 0.8,
+  durationSec = 9.0,
+  compact = false,
+}) {
+  const t = THEMES[mode];
+  const isLight = mode === 'light';
+  const wideW = compact ? 18 : 28;
+  const thinW = compact ? 4 : 6;
+  const gap = compact ? 3 : 4;
+  const skewSlack = Math.ceil(h * 0.5) + wideW + thinW + 24;
+  const startX = Math.round(x - skewSlack);
+  const endX = Math.round(x + w + skewSlack);
+
+  const glintLen = compact ? 34 : Math.min(96, Math.round(w * 0.22));
+  const specInset = Math.min(rx, Math.round(w * 0.22));
+  const specY = isLight ? y + 1.4 : y + 1.0;
+
+  const style = `
+    @keyframes sheen-${id} {
+      0%, 1% { transform: translateX(${startX}px); opacity: 0; }
+      3% { opacity: 1; }
+      17% { opacity: 1; }
+      19%, 100% { transform: translateX(${endX}px); opacity: 0; }
+    }
+    .sheen-${id} {
+      animation: sheen-${id} ${durationSec}s cubic-bezier(0.25, 0.1, 0.25, 1) ${delaySec}s infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sheen-${id} { animation: none !important; opacity: 0 !important; }
+    }`;
+
+  const clipDef = `
+    <clipPath id="${id}-clip">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" />
+    </clipPath>
+    <clipPath id="${id}-rim-clip">
+      <rect x="${x + specInset}" y="${y}" width="${Math.max(10, w - specInset * 2)}" height="4" />
+    </clipPath>`;
+
+  const markup = `
+  <g clip-path="url(#${id}-clip)">
+    <g class="sheen-${id}" opacity="0">
+      <g transform="translate(0, ${y - 6}) skewX(-24)">
+        <rect x="0" y="0" width="${wideW}" height="${h + 12}" fill="#ffffff" fill-opacity="${t.sheenWideOp}" />
+        <rect x="${wideW + gap}" y="0" width="${thinW}" height="${h + 12}" fill="#ffffff" fill-opacity="${t.sheenThinOp}" />
+      </g>
+    </g>
+  </g>
+  <g clip-path="url(#${id}-rim-clip)">
+    <g class="sheen-${id}" opacity="0">
+      <line x1="0" y1="${specY}" x2="${glintLen}" y2="${specY}" stroke="#ffffff" stroke-opacity="${t.rimGlintOp}" stroke-width="1.2" stroke-linecap="round" />
+    </g>
+  </g>`;
+
+  return { style, clipDef, markup };
+}
+
+function buildPulseDot({ id, cx, cy, r = 3.0, color }) {
+  const style = `
+    @keyframes pulse-${id} {
+      0% { transform: scale(1); opacity: 0.55; }
+      70% { transform: scale(2.45); opacity: 0; }
+      100% { transform: scale(2.45); opacity: 0; }
+    }
+    .pulse-${id} {
+      animation: pulse-${id} 2.8s ease-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-${id} { animation: none !important; opacity: 0 !important; }
+    }`;
+
+  const markup = `
+  <g transform="translate(${cx}, ${cy})">
+    <circle class="pulse-${id}" cx="0" cy="0" r="${r}" fill="none" stroke="${color}" stroke-width="1.25" opacity="0" />
+    <circle cx="0" cy="0" r="${r}" fill="${color}" />
+  </g>`;
+
+  return { style, markup };
+}
+
 function glassRect({ mode, x, y, w, h, rx, filterId = null, pill = false }) {
   const t = THEMES[mode];
   const isLight = mode === 'light';
@@ -188,53 +275,84 @@ function glassRect({ mode, x, y, w, h, rx, filterId = null, pill = false }) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Minimal Transparent Typographic Header (820 x 66) — NO card, NO graphic
+// 1. Editorial Transparent Header (820 x 72) — Newsreader Display + Public Sans
 // ---------------------------------------------------------------------------
 
 function generateHeader(mode) {
   const t = THEMES[mode];
   const W = 820;
-  const H = 66;
+  const H = 72;
+  const pulse = buildPulseDot({ id: `hdr-${mode}`, cx: 9, cy: 55, r: 3.1, color: t.emerald });
 
   return `
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Emayan Vadivel — Cloud &amp; DevOps Engineer, Software Engineer at Government of Nova Scotia">
-  <text x="4" y="30" fill="${t.textPrimary}" font-family="${FONT_SANS}" font-size="28" font-weight="700" letter-spacing="-0.03em">Emayan Vadivel</text>
-  <text x="${W - 4}" y="28" text-anchor="end" fill="${t.textMuted}" font-family="${FONT_SANS}" font-size="12.5" font-weight="500" letter-spacing="-0.005em">Cloud &amp; DevOps Engineer · Software Engineer</text>
-  <circle cx="9" cy="50" r="3.2" fill="${t.emerald}" />
-  <text x="19" y="54" fill="${t.textSecondary}" font-family="${FONT_SANS}" font-size="13.5" font-weight="400" letter-spacing="-0.005em">DevOps Engineer · Government of Nova Scotia · Canada</text>
+  <style>${fontFaceNewsreaderHero()}${fontFacePublicSans()}${pulse.style}
+  </style>
+  <text x="4" y="33" fill="${t.textPrimary}" font-family="${FONT_SERIF}" font-size="33" font-weight="600" letter-spacing="-0.015em">Emayan Vadivel</text>
+  <text x="${W - 4}" y="31" text-anchor="end" fill="${t.textMuted}" font-family="${FONT_SANS}" font-size="12.5" font-weight="500" letter-spacing="-0.005em">Cloud &amp; DevOps Engineer · Software Engineer</text>
+  ${pulse.markup}
+  <text x="19" y="59" fill="${t.textSecondary}" font-family="${FONT_SANS}" font-size="13.5" font-weight="400" letter-spacing="-0.005em">DevOps Engineer · Government of Nova Scotia · Canada</text>
 </svg>
 `;
 }
 
 // ---------------------------------------------------------------------------
-// 2. Compact Experience Liquid Glass Card (820 x 154)
+// 2. Compact Experience Liquid Glass Card (820 x 175) with White Logo Badges
 // ---------------------------------------------------------------------------
 
 function generateExperience(mode) {
   const t = THEMES[mode];
   const W = 820;
-  const H = 154;
+  const H = 175;
   const cx = 4;
-  const cy = 22;
+  const cy = 28;
   const cw = 812;
-  const rowH = 41;
-  const ch = rowH * 3; // 123
+  const rowH = 46;
+  const ch = rowH * 3; // 138
   const rx = 14;
+
+  const badgeX = cx + 16; // 20
+  const badgeW = 76;
+  const badgeH = 28;
+  const textX = badgeX + badgeW + 14; // 110
+
+  const sheen = buildSheenAnimation({
+    id: `exp-${mode}`,
+    mode,
+    x: cx,
+    y: cy,
+    w: cw,
+    h: ch,
+    rx,
+    delaySec: 0.6,
+    durationSec: 9.0,
+  });
+
+  const presentPulse = buildPulseDot({
+    id: `exp-dot-${mode}`,
+    cx: cx + cw - 76,
+    cy: cy + rowH / 2,
+    r: 2.8,
+    color: t.emerald,
+  });
 
   const roles = [
     {
+      logo: 'nova-scotia',
       title: 'DevOps Engineer',
       org: 'Government of Nova Scotia',
       period: 'Present',
       current: true,
     },
     {
+      logo: 'wipro',
       title: 'Software Engineer (DevOps)',
       org: 'Wipro',
       period: 'Jul 2024 – May 2025',
       current: false,
     },
     {
+      logo: 'daltrac',
       title: 'Cloud Engineer Co-op',
       org: 'DalTRAC',
       period: 'Jan 2024 – Apr 2024',
@@ -246,21 +364,23 @@ function generateExperience(mode) {
     .map((role, idx) => {
       const ry = cy + idx * rowH;
       const midY = ry + rowH / 2;
+      const badgeY = ry + (rowH - badgeH) / 2;
       const divider =
         idx < roles.length - 1
-          ? `<line x1="${cx + 18}" y1="${ry + rowH}" x2="${cx + cw - 18}" y2="${ry + rowH}" stroke="${t.divider}" stroke-opacity="${t.dividerOp}" stroke-width="1" />`
+          ? `<line x1="${badgeX}" y1="${ry + rowH}" x2="${cx + cw - 18}" y2="${ry + rowH}" stroke="${t.divider}" stroke-opacity="${t.dividerOp}" stroke-width="1" />`
           : '';
 
       const rightSvg = role.current
         ? `
-      <circle cx="${cx + cw - 76}" cy="${midY}" r="2.8" fill="${t.emerald}" />
+      ${presentPulse.markup}
       <text x="${cx + cw - 18}" y="${midY + 4}" text-anchor="end" fill="${t.emeraldText}" font-family="${FONT_MONO}" font-size="11.5" font-weight="500">Present</text>`
         : `
       <text x="${cx + cw - 18}" y="${midY + 4}" text-anchor="end" fill="${t.textMuted}" font-family="${FONT_MONO}" font-size="11.5" font-weight="400">${esc(role.period)}</text>`;
 
       return `
     <g>
-      <text x="${cx + 18}" y="${midY + 4.2}" font-family="${FONT_SANS}" font-size="13.5" letter-spacing="-0.01em">
+      ${renderOrgLogoBadge(role.logo, mode, badgeX, badgeY, badgeW, badgeH, 7)}
+      <text x="${textX}" y="${midY + 4.3}" font-family="${FONT_SANS}" font-size="13.5" letter-spacing="-0.008em">
         <tspan fill="${t.textPrimary}" font-weight="600">${esc(role.title)}</tspan>
         <tspan fill="${t.textMuted}" font-weight="400">  ·  </tspan>
         <tspan fill="${t.textSecondary}" font-weight="400">${esc(role.org)}</tspan>
@@ -273,26 +393,119 @@ function generateExperience(mode) {
 
   return `
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Experience: DevOps Engineer at Government of Nova Scotia (Present), Software Engineer (DevOps) at Wipro (Jul 2024 – May 2025), Cloud Engineer Co-op at DalTRAC (Jan 2024 – Apr 2024)">
+  <style>${fontFaceNewsreaderHeadings()}${fontFacePublicSans()}${sheen.style}${presentPulse.style}
+  </style>
   <defs>
     ${glassShadowFilter(`exp-sh-${mode}`, mode, { dy: 2, blur: 3 })}
+    ${sheen.clipDef}
   </defs>
 
-  <text x="4" y="13" fill="${t.textEyebrow}" font-family="${FONT_SANS}" font-size="10.5" font-weight="600" letter-spacing="0.11em">EXPERIENCE</text>
+  <text x="4" y="16" fill="${t.textHeading}" font-family="${FONT_SERIF}" font-size="16" font-weight="600" letter-spacing="-0.01em">Experience</text>
 
   ${glassRect({ mode, x: cx, y: cy, w: cw, h: ch, rx, filterId: `exp-sh-${mode}` })}
+  ${sheen.markup}
   ${rowsSvg}
 </svg>
 `;
 }
 
 // ---------------------------------------------------------------------------
-// 3. Technical Skills — Transparent Canvas + Official Logo Liquid Glass Pills (820 x 176)
+// 3. Compact Education Liquid Glass Card (820 x 129) with White Logo Badges
+// ---------------------------------------------------------------------------
+
+function generateEducation(mode) {
+  const t = THEMES[mode];
+  const W = 820;
+  const H = 129;
+  const cx = 4;
+  const cy = 28;
+  const cw = 812;
+  const rowH = 46;
+  const ch = rowH * 2; // 92
+  const rx = 14;
+
+  const badgeX = cx + 16; // 20
+  const badgeW = 76;
+  const badgeH = 28;
+  const textX = badgeX + badgeW + 14; // 110
+
+  const sheen = buildSheenAnimation({
+    id: `edu-${mode}`,
+    mode,
+    x: cx,
+    y: cy,
+    w: cw,
+    h: ch,
+    rx,
+    delaySec: 1.05,
+    durationSec: 9.0,
+  });
+
+  const degrees = [
+    {
+      logo: 'dalhousie',
+      degree: 'Master of Applied Computer Science',
+      school: 'Dalhousie University',
+      year: '2024',
+    },
+    {
+      logo: 'jeppiaar',
+      degree: 'B.E. Computer Science & Engineering',
+      school: 'Jeppiaar Engineering College',
+      year: '2022',
+    },
+  ];
+
+  const rowsSvg = degrees
+    .map((item, idx) => {
+      const ry = cy + idx * rowH;
+      const midY = ry + rowH / 2;
+      const badgeY = ry + (rowH - badgeH) / 2;
+      const divider =
+        idx < degrees.length - 1
+          ? `<line x1="${badgeX}" y1="${ry + rowH}" x2="${cx + cw - 18}" y2="${ry + rowH}" stroke="${t.divider}" stroke-opacity="${t.dividerOp}" stroke-width="1" />`
+          : '';
+
+      return `
+    <g>
+      ${renderOrgLogoBadge(item.logo, mode, badgeX, badgeY, badgeW, badgeH, 7)}
+      <text x="${textX}" y="${midY + 4.3}" font-family="${FONT_SANS}" font-size="13.5" letter-spacing="-0.008em">
+        <tspan fill="${t.textPrimary}" font-weight="600">${esc(item.degree)}</tspan>
+        <tspan fill="${t.textMuted}" font-weight="400">  ·  </tspan>
+        <tspan fill="${t.textSecondary}" font-weight="400">${esc(item.school)}</tspan>
+      </text>
+      <text x="${cx + cw - 18}" y="${midY + 4}" text-anchor="end" fill="${t.textMuted}" font-family="${FONT_MONO}" font-size="11.5" font-weight="400">${esc(item.year)}</text>
+      ${divider}
+    </g>`;
+    })
+    .join('');
+
+  return `
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Education: Master of Applied Computer Science at Dalhousie University (2024), B.E. Computer Science &amp; Engineering at Jeppiaar Engineering College (2022)">
+  <style>${fontFaceNewsreaderHeadings()}${fontFacePublicSans()}${sheen.style}
+  </style>
+  <defs>
+    ${glassShadowFilter(`edu-sh-${mode}`, mode, { dy: 2, blur: 3 })}
+    ${sheen.clipDef}
+  </defs>
+
+  <text x="4" y="16" fill="${t.textHeading}" font-family="${FONT_SERIF}" font-size="16" font-weight="600" letter-spacing="-0.01em">Education</text>
+
+  ${glassRect({ mode, x: cx, y: cy, w: cw, h: ch, rx, filterId: `edu-sh-${mode}` })}
+  ${sheen.markup}
+  ${rowsSvg}
+</svg>
+`;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Technical Skills — Transparent Canvas + Official Logo Liquid Glass Pills (820 x 182)
 // ---------------------------------------------------------------------------
 
 function generateSkills(mode) {
   const t = THEMES[mode];
   const W = 820;
-  const H = 176;
+  const H = 182;
 
   const categories = [
     {
@@ -337,7 +550,7 @@ function generateSkills(mode) {
     },
   ];
 
-  const startY = 24;
+  const startY = 30;
   const rowPitch = 37;
   const pillsStartX = 84;
   const maxRightX = W - 4; // 816
@@ -355,7 +568,6 @@ function generateSkills(mode) {
       const pills = cat.items
         .map((item) => {
           const tw = estimateTextWidth(item.name, 12, { weight: 500 });
-          // Left pad (10) + icon (15) + gap (7) + text + right pad (11)
           const pw = Math.max(58, 10 + iconSize + 7 + tw + 11);
           const x = curX;
           curX += pw + pillGap;
@@ -373,13 +585,12 @@ function generateSkills(mode) {
       <g>
         ${glassRect({ mode, x, y: py, w: pw, h: pillH, rx: pillRx, filterId: `sk-sh-${mode}`, pill: true })}
         ${renderBrandIcon(item.icon, mode, iconX, iconY, iconSize)}
-        <text x="${textX}" y="${midY + 4.1}" fill="${t.textPrimary}" font-family="${FONT_SANS}" font-size="12" font-weight="500" letter-spacing="-0.008em">${esc(item.name)}</text>
+        <text x="${textX}" y="${midY + 4.2}" fill="${t.textPrimary}" font-family="${FONT_SANS}" font-size="12" font-weight="500" letter-spacing="-0.005em">${esc(item.name)}</text>
       </g>`;
         })
         .join('');
 
       return `
-    <!-- ${cat.label} -->
     <g>
       <text x="4" y="${midY + 4}" fill="${t.textMuted}" font-family="${FONT_SANS}" font-size="12" font-weight="500">${esc(cat.label)}</text>
       ${pills}
@@ -389,11 +600,13 @@ function generateSkills(mode) {
 
   return `
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Skills: Cloud (Azure, AWS), DevOps (Docker, Kubernetes, Terraform, Ansible, Jenkins, GitLab, GitHub Actions), Languages (Python, Java, JavaScript, Go, Bash), Tooling (Prometheus, Grafana, Git, GitHub, YAML, VS Code)">
+  <style>${fontFaceNewsreaderHeadings()}${fontFacePublicSans()}
+  </style>
   <defs>
     ${glassShadowFilter(`sk-sh-${mode}`, mode, { dy: 1.5, blur: 2 })}
   </defs>
 
-  <text x="4" y="13" fill="${t.textEyebrow}" font-family="${FONT_SANS}" font-size="10.5" font-weight="600" letter-spacing="0.11em">SKILLS</text>
+  <text x="4" y="16" fill="${t.textHeading}" font-family="${FONT_SERIF}" font-size="16" font-weight="600" letter-spacing="-0.01em">Skills</text>
 
   ${rowsSvg}
 </svg>
@@ -401,21 +614,22 @@ function generateSkills(mode) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Minimal Certifications Eyebrow (820 x 20)
+// 5. Editorial Newsreader Section Headings (820 x 24) — Certifications & Socials
 // ---------------------------------------------------------------------------
 
-function generateCertsHeader(mode) {
+function generateSectionHeading(mode, label) {
   const t = THEMES[mode];
   return `
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="20" viewBox="0 0 820 20" role="img" aria-label="Certifications">
-  <text x="4" y="14" fill="${t.textEyebrow}" font-family="${FONT_SANS}" font-size="10.5" font-weight="600" letter-spacing="0.11em">CERTIFICATIONS</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="24" viewBox="0 0 820 24" role="img" aria-label="${esc(label)}">
+  <style>${fontFaceNewsreaderHeadings()}
+  </style>
+  <text x="4" y="17" fill="${t.textHeading}" font-family="${FONT_SERIF}" font-size="16" font-weight="600" letter-spacing="-0.01em">${esc(label)}</text>
 </svg>
 `;
 }
 
 // ---------------------------------------------------------------------------
-// 5. Compact Clickable Certification Liquid Glass Cards (202 x 82)
-//    4 × 202 + 3 × 4px inline spaces = 820px (exact alignment to 4..816 rails!)
+// 6. Compact Clickable Certification Liquid Glass Cards (202 x 82)
 // ---------------------------------------------------------------------------
 
 function generateCertCard(mode, cert) {
@@ -428,6 +642,18 @@ function generateCertCard(mode, cert) {
   const ch = 72;
   const rx = 13;
 
+  const sheen = buildSheenAnimation({
+    id: `cert-${cert.slug}-${mode}`,
+    mode,
+    x: cx,
+    y: cy,
+    w: cw,
+    h: ch,
+    rx,
+    delaySec: cert.delay,
+    durationSec: 9.0,
+  });
+
   const isAws = cert.icon === 'aws';
   const iconSize = isAws ? 22 : 17;
   const iconX = cx + 14;
@@ -435,25 +661,27 @@ function generateCertCard(mode, cert) {
 
   return `
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cert.code)} — ${esc(cert.fullTitle)} (Verify)">
+  <style>${fontFacePublicSans()}${sheen.style}
+  </style>
   <defs>
     ${glassShadowFilter(`cert-${cert.slug}-${mode}`, mode, { dy: 2, blur: 3 })}
+    ${sheen.clipDef}
   </defs>
 
   ${glassRect({ mode, x: cx, y: cy, w: cw, h: ch, rx, filterId: `cert-${cert.slug}-${mode}` })}
+  ${sheen.markup}
 
-  <!-- Official Vendor Logo + Minimal External Arrow -->
   ${renderBrandIcon(cert.icon, mode, iconX, iconY, iconSize)}
   <text x="${cx + cw - 13}" y="${cy + 23}" text-anchor="end" fill="${t.arrowColor}" font-family="${FONT_SANS}" font-size="12" font-weight="500">↗</text>
 
-  <!-- Credential Code & Title -->
-  <text x="${cx + 14}" y="${cy + 46}" fill="${t.textPrimary}" font-family="${FONT_SANS}" font-size="13" font-weight="600" letter-spacing="-0.015em">${esc(cert.code)}</text>
-  <text x="${cx + 14}" y="${cy + 61}" fill="${t.textSecondary}" font-family="${FONT_SANS}" font-size="11.2" font-weight="400" letter-spacing="-0.005em">${esc(cert.shortTitle)}</text>
+  <text x="${cx + 14}" y="${cy + 46}" fill="${t.textPrimary}" font-family="${FONT_MONO}" font-size="12.5" font-weight="600" letter-spacing="-0.01em">${esc(cert.code)}</text>
+  <text x="${cx + 14}" y="${cy + 61}" fill="${t.textSecondary}" font-family="${FONT_SANS}" font-size="11.4" font-weight="400" letter-spacing="-0.005em">${esc(cert.shortTitle)}</text>
 </svg>
 `;
 }
 
 // ---------------------------------------------------------------------------
-// 6. Compact Clickable Connect Liquid Glass Pills (124 x 42)
+// 7. Compact Clickable Social Liquid Glass Pills (124 x 42)
 // ---------------------------------------------------------------------------
 
 function generateConnectPill(mode, item) {
@@ -466,6 +694,19 @@ function generateConnectPill(mode, item) {
   const ch = 32;
   const rx = 16;
 
+  const sheen = buildSheenAnimation({
+    id: `conn-${item.slug}-${mode}`,
+    mode,
+    x: cx,
+    y: cy,
+    w: cw,
+    h: ch,
+    rx,
+    delaySec: item.delay,
+    durationSec: 9.0,
+    compact: true,
+  });
+
   const iconSize = 14;
   const tw = estimateTextWidth(item.label, 12.2, { weight: 500 });
   const contentW = iconSize + 7 + tw;
@@ -476,14 +717,18 @@ function generateConnectPill(mode, item) {
 
   return `
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(item.label)}">
+  <style>${fontFacePublicSans()}${sheen.style}
+  </style>
   <defs>
     ${glassShadowFilter(`conn-${item.slug}-${mode}`, mode, { dy: 1.5, blur: 2.5 })}
+    ${sheen.clipDef}
   </defs>
 
   ${glassRect({ mode, x: cx, y: cy, w: cw, h: ch, rx, filterId: `conn-${item.slug}-${mode}`, pill: true })}
+  ${sheen.markup}
 
   ${renderBrandIcon(item.icon, mode, startX, iconY, iconSize)}
-  <text x="${textX}" y="${midY + 4.1}" fill="${t.textPrimary}" font-family="${FONT_SANS}" font-size="12.2" font-weight="500" letter-spacing="-0.01em">${esc(item.label)}</text>
+  <text x="${textX}" y="${midY + 4.2}" fill="${t.textPrimary}" font-family="${FONT_SANS}" font-size="12.2" font-weight="500" letter-spacing="-0.005em">${esc(item.label)}</text>
 </svg>
 `;
 }
@@ -507,6 +752,7 @@ const CERTS = [
     code: 'AZ-104',
     shortTitle: 'Azure Administrator',
     fullTitle: 'Microsoft Certified: Azure Administrator Associate',
+    delay: 1.5,
   },
   {
     slug: 'az900',
@@ -514,6 +760,7 @@ const CERTS = [
     code: 'AZ-900',
     shortTitle: 'Azure Fundamentals',
     fullTitle: 'Microsoft Certified: Azure Fundamentals',
+    delay: 1.85,
   },
   {
     slug: 'aws-saa',
@@ -521,6 +768,7 @@ const CERTS = [
     code: 'AWS SAA',
     shortTitle: 'Solutions Architect',
     fullTitle: 'AWS Certified Solutions Architect – Associate',
+    delay: 2.2,
   },
   {
     slug: 'aws-ccp',
@@ -528,13 +776,14 @@ const CERTS = [
     code: 'AWS CCP',
     shortTitle: 'Cloud Practitioner',
     fullTitle: 'AWS Certified Cloud Practitioner',
+    delay: 2.55,
   },
 ];
 
 const CONNECTS = [
-  { slug: 'linkedin', icon: 'linkedin', label: 'LinkedIn' },
-  { slug: 'email', icon: 'gmail', label: 'Email' },
-  { slug: 'leetcode', icon: 'leetcode', label: 'LeetCode' },
+  { slug: 'linkedin', icon: 'linkedin', label: 'LinkedIn', delay: 2.85 },
+  { slug: 'email', icon: 'gmail', label: 'Email', delay: 3.15 },
+  { slug: 'leetcode', icon: 'leetcode', label: 'LeetCode', delay: 3.45 },
 ];
 
 const generated = [];
@@ -542,8 +791,10 @@ const generated = [];
 for (const mode of ['dark', 'light']) {
   generated.push(writeSvg(`header-${mode}.svg`, generateHeader(mode)));
   generated.push(writeSvg(`experience-${mode}.svg`, generateExperience(mode)));
+  generated.push(writeSvg(`education-${mode}.svg`, generateEducation(mode)));
   generated.push(writeSvg(`skills-${mode}.svg`, generateSkills(mode)));
-  generated.push(writeSvg(`section-certs-${mode}.svg`, generateCertsHeader(mode)));
+  generated.push(writeSvg(`section-certs-${mode}.svg`, generateSectionHeading(mode, 'Certifications')));
+  generated.push(writeSvg(`section-socials-${mode}.svg`, generateSectionHeading(mode, 'Socials')));
 
   for (const cert of CERTS) {
     generated.push(writeSvg(`cert-${cert.slug}-${mode}.svg`, generateCertCard(mode, cert)));
@@ -553,4 +804,4 @@ for (const mode of ['dark', 'light']) {
   }
 }
 
-console.log(`Generated ${generated.length} minimal gradient-free Liquid Glass SVGs in ${ASSETS_DIR}`);
+console.log(`Generated ${generated.length} Newsreader + Public Sans Liquid Glass SVGs in ${ASSETS_DIR}`);
