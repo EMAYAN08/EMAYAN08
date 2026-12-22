@@ -275,46 +275,131 @@ function glassRect({ mode, x, y, w, h, rx, filterId = null, pill = false }) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. Editorial Transparent Header (820 x 72) — Newsreader Display + Public Sans
+// 1. Editorial Transparent Header (820 x 74) — Newsreader Display + 3 Floating Colored Glass Tags
 // ---------------------------------------------------------------------------
 
 function generateHeader(mode) {
   const t = THEMES[mode];
+  const isDark = mode === 'dark';
   const W = 820;
-  const H = 72;
-  const pulse = buildPulseDot({ id: `hdr-${mode}`, cx: 9, cy: 55, r: 3.1, color: t.emerald });
+  const H = 74;
+  const pulse = buildPulseDot({ id: `hdr-${mode}`, cx: 9, cy: 57, r: 3.1, color: t.emerald });
+
+  const tags = [
+    {
+      label: 'Cloud',
+      fill: '#38bdf8',
+      fillOp: isDark ? 0.11 : 0.09,
+      stroke: '#38bdf8',
+      strokeOp: isDark ? 0.32 : 0.30,
+      dot: isDark ? '#38bdf8' : '#0284c7',
+      text: isDark ? '#7dd3fc' : '#0369a1',
+      dur: '4.0s',
+      delay: '0s',
+    },
+    {
+      label: 'DevOps',
+      fill: '#34d399',
+      fillOp: isDark ? 0.11 : 0.09,
+      stroke: '#34d399',
+      strokeOp: isDark ? 0.32 : 0.30,
+      dot: isDark ? '#34d399' : '#059669',
+      text: isDark ? '#6ee7b7' : '#047857',
+      dur: '4.2s',
+      delay: '-1.4s',
+    },
+    {
+      label: 'Software Engineering',
+      fill: '#818cf8',
+      fillOp: isDark ? 0.12 : 0.09,
+      stroke: '#818cf8',
+      strokeOp: isDark ? 0.34 : 0.30,
+      dot: isDark ? '#818cf8' : '#4f46e5',
+      text: isDark ? '#c7d2fe' : '#4338ca',
+      dur: '4.4s',
+      delay: '-2.8s',
+    },
+  ];
+
+  const tagH = 26;
+  const tagRx = 13;
+  const tagY = 12; // 12px top room so -3.5px float never clips
+  const tagGap = 8;
+  const specOp = isDark ? 0.28 : 0.85;
+
+  const sizedTags = tags.map((tag) => {
+    const tw = estimateTextWidth(tag.label, 11.5, { weight: 500 });
+    // left pad (10) + dot (6) + gap (6) + text + right pad (11)
+    const w = Math.max(60, 10 + 6 + 6 + tw + 11);
+    return { ...tag, w };
+  });
+
+  const totalTagsW =
+    sizedTags.reduce((acc, item) => acc + item.w, 0) + tagGap * (sizedTags.length - 1);
+  let curX = W - 4 - totalTagsW;
+
+  const floatCss = `
+    @keyframes float-tag {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3.5px); }
+    }
+    ${sizedTags
+      .map(
+        (tag, i) =>
+          `.ftag-${i} { animation: float-tag ${tag.dur} ease-in-out ${tag.delay} infinite; }`
+      )
+      .join('\n    ')}
+    @media (prefers-reduced-motion: reduce) {
+      .ftag-0, .ftag-1, .ftag-2 { animation: none !important; transform: none !important; }
+    }`;
+
+  const tagsSvg = sizedTags
+    .map((tag, i) => {
+      const x = curX;
+      curX += tag.w + tagGap;
+      const midY = tagY + tagH / 2;
+      const specInset = Math.min(tagRx, Math.round(tag.w * 0.25));
+      return `
+  <g class="ftag-${i}">
+    <rect x="${x}" y="${tagY}" width="${tag.w}" height="${tagH}" rx="${tagRx}" fill="${tag.fill}" fill-opacity="${tag.fillOp}" />
+    <rect x="${x + 0.5}" y="${tagY + 0.5}" width="${tag.w - 1}" height="${tagH - 1}" rx="${tagRx - 0.5}" fill="none" stroke="${tag.stroke}" stroke-opacity="${tag.strokeOp}" stroke-width="1" />
+    <line x1="${x + specInset}" y1="${tagY + 1.1}" x2="${x + tag.w - specInset}" y2="${tagY + 1.1}" stroke="#ffffff" stroke-opacity="${specOp}" stroke-width="0.85" stroke-linecap="round" />
+    <circle cx="${x + 12.5}" cy="${midY}" r="2.6" fill="${tag.dot}" />
+    <text x="${x + 21}" y="${midY + 4}" fill="${tag.text}" font-family="${FONT_SANS}" font-size="11.5" font-weight="500" letter-spacing="-0.005em">${esc(tag.label)}</text>
+  </g>`;
+    })
+    .join('');
 
   return `
-<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Emayan Vadivel — Cloud &amp; DevOps Engineer, Software Engineer at Government of Nova Scotia">
-  <style>${fontFaceNewsreaderHero()}${fontFacePublicSans()}${pulse.style}
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Emayan Vadivel — Cloud, DevOps, Software Engineering · DevOps Engineer at Government of Nova Scotia">
+  <style>${fontFaceNewsreaderHero()}${fontFacePublicSans()}${pulse.style}${floatCss}
   </style>
-  <text x="4" y="33" fill="${t.textPrimary}" font-family="${FONT_SERIF}" font-size="33" font-weight="600" letter-spacing="-0.015em">Emayan Vadivel</text>
-  <text x="${W - 4}" y="31" text-anchor="end" fill="${t.textMuted}" font-family="${FONT_SANS}" font-size="12.5" font-weight="500" letter-spacing="-0.005em">Cloud &amp; DevOps Engineer · Software Engineer</text>
+  <text x="4" y="35" fill="${t.textPrimary}" font-family="${FONT_SERIF}" font-size="33" font-weight="600" letter-spacing="-0.015em">Emayan Vadivel</text>
+  ${tagsSvg}
   ${pulse.markup}
-  <text x="19" y="59" fill="${t.textSecondary}" font-family="${FONT_SANS}" font-size="13.5" font-weight="400" letter-spacing="-0.005em">DevOps Engineer · Government of Nova Scotia · Canada</text>
+  <text x="19" y="61" fill="${t.textSecondary}" font-family="${FONT_SANS}" font-size="13.5" font-weight="400" letter-spacing="-0.005em">DevOps Engineer · Government of Nova Scotia · Canada</text>
 </svg>
 `;
 }
 
 // ---------------------------------------------------------------------------
-// 2. Compact Experience Liquid Glass Card (820 x 175) with White Logo Badges
+// 2. Compact Experience Liquid Glass Card (820 x 187) with 34x34 White Square Badges
 // ---------------------------------------------------------------------------
 
 function generateExperience(mode) {
   const t = THEMES[mode];
   const W = 820;
-  const H = 175;
+  const H = 187;
   const cx = 4;
   const cy = 28;
   const cw = 812;
-  const rowH = 46;
-  const ch = rowH * 3; // 138
+  const rowH = 50;
+  const ch = rowH * 3; // 150
   const rx = 14;
 
-  const badgeX = cx + 16; // 20
-  const badgeW = 76;
-  const badgeH = 28;
-  const textX = badgeX + badgeW + 14; // 110
+  const badgeX = cx + 14; // 18 (locked vertical badge rail)
+  const badgeSize = 34;
+  const textX = badgeX + badgeSize + 14; // 66 (locked vertical text rail)
 
   const sheen = buildSheenAnimation({
     id: `exp-${mode}`,
@@ -364,7 +449,7 @@ function generateExperience(mode) {
     .map((role, idx) => {
       const ry = cy + idx * rowH;
       const midY = ry + rowH / 2;
-      const badgeY = ry + (rowH - badgeH) / 2;
+      const badgeY = ry + (rowH - badgeSize) / 2;
       const divider =
         idx < roles.length - 1
           ? `<line x1="${badgeX}" y1="${ry + rowH}" x2="${cx + cw - 18}" y2="${ry + rowH}" stroke="${t.divider}" stroke-opacity="${t.dividerOp}" stroke-width="1" />`
@@ -379,7 +464,7 @@ function generateExperience(mode) {
 
       return `
     <g>
-      ${renderOrgLogoBadge(role.logo, mode, badgeX, badgeY, badgeW, badgeH, 7)}
+      ${renderOrgLogoBadge(role.logo, mode, badgeX, badgeY, badgeSize, 8)}
       <text x="${textX}" y="${midY + 4.3}" font-family="${FONT_SANS}" font-size="13.5" letter-spacing="-0.008em">
         <tspan fill="${t.textPrimary}" font-weight="600">${esc(role.title)}</tspan>
         <tspan fill="${t.textMuted}" font-weight="400">  ·  </tspan>
@@ -410,24 +495,23 @@ function generateExperience(mode) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Compact Education Liquid Glass Card (820 x 129) with White Logo Badges
+// 3. Compact Education Liquid Glass Card (820 x 137) with 34x34 White Square Badges
 // ---------------------------------------------------------------------------
 
 function generateEducation(mode) {
   const t = THEMES[mode];
   const W = 820;
-  const H = 129;
+  const H = 137;
   const cx = 4;
   const cy = 28;
   const cw = 812;
-  const rowH = 46;
-  const ch = rowH * 2; // 92
+  const rowH = 50;
+  const ch = rowH * 2; // 100
   const rx = 14;
 
-  const badgeX = cx + 16; // 20
-  const badgeW = 76;
-  const badgeH = 28;
-  const textX = badgeX + badgeW + 14; // 110
+  const badgeX = cx + 14; // 18 (locked to Experience badge rail)
+  const badgeSize = 34;
+  const textX = badgeX + badgeSize + 14; // 66 (locked to Experience text rail)
 
   const sheen = buildSheenAnimation({
     id: `edu-${mode}`,
@@ -460,7 +544,7 @@ function generateEducation(mode) {
     .map((item, idx) => {
       const ry = cy + idx * rowH;
       const midY = ry + rowH / 2;
-      const badgeY = ry + (rowH - badgeH) / 2;
+      const badgeY = ry + (rowH - badgeSize) / 2;
       const divider =
         idx < degrees.length - 1
           ? `<line x1="${badgeX}" y1="${ry + rowH}" x2="${cx + cw - 18}" y2="${ry + rowH}" stroke="${t.divider}" stroke-opacity="${t.dividerOp}" stroke-width="1" />`
@@ -468,7 +552,7 @@ function generateEducation(mode) {
 
       return `
     <g>
-      ${renderOrgLogoBadge(item.logo, mode, badgeX, badgeY, badgeW, badgeH, 7)}
+      ${renderOrgLogoBadge(item.logo, mode, badgeX, badgeY, badgeSize, 8)}
       <text x="${textX}" y="${midY + 4.3}" font-family="${FONT_SANS}" font-size="13.5" letter-spacing="-0.008em">
         <tspan fill="${t.textPrimary}" font-weight="600">${esc(item.degree)}</tspan>
         <tspan fill="${t.textMuted}" font-weight="400">  ·  </tspan>
